@@ -5,11 +5,26 @@ Django settings for catalogue_web project.
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-fallback-key-for-dev-only')
+# Maxfiy qiymatlar .env faylidan olinadi (namuna: .env.example)
+load_dotenv(BASE_DIR / '.env')
 
 DEBUG = os.environ.get('DEBUG', 'True').lower() in ('true', '1', 'yes')
+
+SECRET_KEY = os.environ.get('SECRET_KEY', '')
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured('SECRET_KEY environment variable is required when DEBUG is off.')
+    SECRET_KEY = 'django-insecure-fallback-key-for-dev-only'
+
+# Admin paneldagi Telegram maydonlari bo'sh bo'lsa, shu qiymatlar ishlatiladi
+TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip()
+TELEGRAM_GROUP_ID = os.environ.get('TELEGRAM_GROUP_ID', '').strip()
+TELEGRAM_OWNER_ID = os.environ.get('TELEGRAM_OWNER_ID', '').strip()
 
 ALLOWED_HOSTS_ENV = os.environ.get('ALLOWED_HOSTS', '')
 if ALLOWED_HOSTS_ENV:

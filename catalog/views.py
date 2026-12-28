@@ -19,11 +19,11 @@ from .decorators import admin_required
 
 
 def get_telegram_settings():
-    settings = SiteSettings.get_settings()
+    site_settings = SiteSettings.get_settings()
     return {
-        'token': settings.telegram_bot_token,
-        'group_id': settings.telegram_group_id,
-        'owner_id': settings.telegram_owner_id,
+        'token': site_settings.telegram_bot_token or settings.TELEGRAM_BOT_TOKEN,
+        'group_id': site_settings.telegram_group_id or settings.TELEGRAM_GROUP_ID,
+        'owner_id': site_settings.telegram_owner_id or settings.TELEGRAM_OWNER_ID,
     }
 
 
@@ -54,7 +54,7 @@ def send_telegram_new_product(product):
                 "text": caption
             })
     except Exception as e:
-        print(f"Telegram error: {e}")
+        print(f"Telegram error: {type(e).__name__}")
 
 
 def send_telegram_price_change(product, old_price, new_price):
@@ -94,7 +94,7 @@ def send_telegram_price_change(product, old_price, new_price):
                 "text": caption
             })
     except Exception as e:
-        print(f"Telegram error: {e}")
+        print(f"Telegram error: {type(e).__name__}")
 
 
 def send_telegram_product_restored(product, price_changed=False, old_price=None, new_price=None):
@@ -137,7 +137,7 @@ def send_telegram_product_restored(product, price_changed=False, old_price=None,
                 "text": caption
             })
     except Exception as e:
-        print(f"Telegram error: {e}")
+        print(f"Telegram error: {type(e).__name__}")
 
 
 def send_telegram_product_unavailable(product):
@@ -168,7 +168,7 @@ def send_telegram_product_unavailable(product):
                 "text": caption
             })
     except Exception as e:
-        print(f"Telegram error: {e}")
+        print(f"Telegram error: {type(e).__name__}")
 
 
 def index(request):
@@ -280,18 +280,21 @@ def send_order_telegram(request):
         
         tg = get_telegram_settings()
         url = f"https://api.telegram.org/bot{tg['token']}/sendMessage"
-        requests.post(url, data={
+        response = requests.post(url, data={
             "chat_id": tg['owner_id'],
             "text": message,
             "parse_mode": "HTML"
-        })
+        }, timeout=15)
+        if not response.ok:
+            print(f"Telegram error: HTTP {response.status_code}")
+            return JsonResponse({'error': 'Buyurtma yuborilmadi'}, status=502)
         
         return JsonResponse({'success': True})
     
     except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return JsonResponse({'error': str(e)}, status=500)
+        # Xato matnida bot tokeni bo'lishi mumkin, shuning uchun faqat turi yoziladi
+        print(f"Order error: {type(e).__name__}")
+        return JsonResponse({'error': 'Buyurtma yuborilmadi'}, status=500)
 
 
 @admin_required
@@ -599,11 +602,11 @@ def admin_settings(request):
             errors['site_name'] = 'Sayt nomi majburiy'
         if not contact_info:
             errors['contact_info'] = "Bog'lanish ma'lumoti majburiy"
-        if not telegram_bot_token:
+        if not telegram_bot_token and not settings.TELEGRAM_BOT_TOKEN:
             errors['telegram_bot_token'] = 'Telegram bot token majburiy'
-        if not telegram_group_id:
+        if not telegram_group_id and not settings.TELEGRAM_GROUP_ID:
             errors['telegram_group_id'] = 'Telegram guruh ID majburiy'
-        if not telegram_owner_id:
+        if not telegram_owner_id and not settings.TELEGRAM_OWNER_ID:
             errors['telegram_owner_id'] = 'Telegram shaxsiy chat ID majburiy'
         if errors:
             return render(request, 'admin_panel/settings.html', {

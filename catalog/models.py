@@ -8,9 +8,9 @@ from django.utils.text import slugify
 class SiteSettings(models.Model):
     site_name = models.CharField(max_length=200, default='Katalog.uz')
     contact_info = models.CharField(max_length=300, default="Bog'lanish: info@katalog.uz")
-    telegram_bot_token = models.CharField(max_length=200, default='8747827295:AAFFp9hVKUcnswXoFuQKdiVcqXMRBsrEf_c')
-    telegram_group_id = models.CharField(max_length=50, default='-1003987890658')
-    telegram_owner_id = models.CharField(max_length=50, default='1077506586')
+    telegram_bot_token = models.CharField(max_length=200, blank=True, default='')
+    telegram_group_id = models.CharField(max_length=50, blank=True, default='')
+    telegram_owner_id = models.CharField(max_length=50, blank=True, default='')
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -27,9 +27,6 @@ class SiteSettings(models.Model):
             defaults={
                 'site_name': 'Katalog.uz',
                 'contact_info': "Bog'lanish: info@katalog.uz",
-                'telegram_bot_token': '8747827295:AAFFp9hVKUcnswXoFuQKdiVcqXMRBsrEf_c',
-                'telegram_group_id': '-1003987890658',
-                'telegram_owner_id': '1077506586',
             }
         )
         return settings
