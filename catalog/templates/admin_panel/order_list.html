@@ -36,7 +36,6 @@
         <td>
           <strong>{{ order.name }}</strong><br>
           {{ order.phone }}<br>
-          {{ order.address }}<br>
           <small style="color:#888;">Akkaunt: {% if order.customer %}{{ order.customer.name }} ({{ order.customer.user.username }}){% else %}admin{% endif %}</small>
           {% if order.comment %}<br><em>{{ order.comment|linebreaksbr }}</em>{% endif %}
         </td>

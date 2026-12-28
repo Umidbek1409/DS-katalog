@@ -33,7 +33,5 @@ urlpatterns = [
     path('admin-panel/orders/<int:order_id>/status/', views.order_status, name='admin_order_status'),
     path('admin-panel/settings/', views.admin_settings, name='admin_settings'),
     path('admin-panel/jadval/', views.admin_jadval, name='admin_jadval'),
-    path('admin-panel/get-today-regions/', views.get_today_regions, name='get_today_regions'),
-    path('admin-panel/get-all-regions/', views.get_all_regions, name='get_all_regions'),
     path('send-order/', views.send_order, name='send_order'),
 ]

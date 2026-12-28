@@ -26,14 +26,12 @@ class PrivateCatalogTests(TestCase):
 
     def order(self, client=None, **changes):
         item = {'id': self.product.id, 'price': 1500, 'qty': 2, **changes}
-        body = {'name': 'Ali', 'address': 'Chilonzor', 'phone': '1', 'cart': [item]}
+        body = {'name': 'Ali', 'phone': '1', 'cart': [item]}
         return (client or self.client).post('/send-order/', json.dumps(body), content_type='application/json')
 
     def test_anonymous_sees_nothing(self):
         anon = Client()
         self.assertRedirects(anon.get('/'), '/login/?next=/')
-        self.assertEqual(anon.get('/admin-panel/get-all-regions/').status_code, 401)
-        self.assertEqual(anon.get('/admin-panel/get-today-regions/').status_code, 401)
         self.assertEqual(self.order(anon).status_code, 401)
         self.assertEqual(Order.objects.count(), 0)
         self.assertNotContains(anon.get('/login/'), 'Olma')
