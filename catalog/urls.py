@@ -3,6 +3,8 @@ from . import views
 
 urlpatterns = [
     path('', views.index, name='index'),
+    path('login/', views.customer_login, name='customer_login'),
+    path('logout/', views.customer_logout, name='customer_logout'),
 
     path('admin-panel/', views.admin_dashboard, name='admin_dashboard'),
     path('admin-panel/login/', views.admin_login_view, name='admin_login'),
@@ -23,9 +25,15 @@ urlpatterns = [
     path('admin-panel/archived/', views.archived_products, name='admin_archived_products'),
     path('admin-panel/archived/<int:product_id>/restore/', views.restore_product, name='admin_restore_product'),
     path('admin-panel/api/archived-stats/', views.archived_stats_api, name='admin_archived_stats_api'),
+    path('admin-panel/customers/', views.customer_list, name='admin_customer_list'),
+    path('admin-panel/customers/add/', views.customer_add, name='admin_customer_add'),
+    path('admin-panel/customers/<int:customer_id>/edit/', views.customer_edit, name='admin_customer_edit'),
+    path('admin-panel/customers/<int:customer_id>/toggle/', views.customer_toggle, name='admin_customer_toggle'),
+    path('admin-panel/orders/', views.order_list, name='admin_order_list'),
+    path('admin-panel/orders/<int:order_id>/status/', views.order_status, name='admin_order_status'),
     path('admin-panel/settings/', views.admin_settings, name='admin_settings'),
     path('admin-panel/jadval/', views.admin_jadval, name='admin_jadval'),
     path('admin-panel/get-today-regions/', views.get_today_regions, name='get_today_regions'),
     path('admin-panel/get-all-regions/', views.get_all_regions, name='get_all_regions'),
-    path('send-order/', views.send_order_telegram, name='send_order_telegram'),
+    path('send-order/', views.send_order, name='send_order'),
 ]

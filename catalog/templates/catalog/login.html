@@ -1,0 +1,31 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ site_settings.site_name }} - Kirish</title>
+  <link rel="stylesheet" href="{% static 'css/admin.css' %}">
+</head>
+<body style="display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f5f6fa;padding:16px;">
+  <div class="form-card" style="width:100%;max-width:400px;">
+    <h2 style="margin-bottom:8px;text-align:center;">{{ site_settings.site_name }}</h2>
+    <p style="margin-bottom:24px;text-align:center;color:#666;font-size:14px;">Katalogni ko'rish uchun login va parolingizni kiriting.</p>
+    {% if error %}<div class="messages"><div class="message error" role="alert">{{ error }}</div></div>{% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="form-group">
+        <label for="username">Login</label>
+        <input type="text" id="username" name="username" autocomplete="username" autocapitalize="none" required autofocus>
+      </div>
+      <div class="form-group">
+        <label for="password">Parol</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Kirish</button>
+    </form>
+    <p style="margin-top:20px;text-align:center;color:#888;font-size:13px;">Login olish uchun: {{ site_settings.contact_info }}</p>
+  </div>
+</body>
+</html>

@@ -1,176 +1,58 @@
 import os
 import shutil
 import json
-from decimal import Decimal
-import requests
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
 from django.contrib import messages
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
+from django.db import transaction
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
-from django.views.decorators.csrf import csrf_exempt
 from django.conf import settings
 from django.db.models import Count, Case, When, IntegerField, Q
 from django.utils import timezone
+from django.utils.crypto import get_random_string
+from django.utils.http import url_has_allowed_host_and_scheme
 from datetime import timedelta, datetime
 from django.utils.dateparse import parse_datetime
-from .models import Category, Product, SiteSettings, DailySchedule
-from .decorators import admin_required
+from .models import Category, Customer, DailySchedule, Order, OrderItem, Product, SiteSettings
+from .decorators import admin_required, customer_required, customer_required_api, has_catalog_access
 
 
-def get_telegram_settings():
-    site_settings = SiteSettings.get_settings()
-    return {
-        'token': site_settings.telegram_bot_token or settings.TELEGRAM_BOT_TOKEN,
-        'group_id': site_settings.telegram_group_id or settings.TELEGRAM_GROUP_ID,
-        'owner_id': site_settings.telegram_owner_id or settings.TELEGRAM_OWNER_ID,
-    }
-
-
-def send_telegram_new_product(product):
-    tg = get_telegram_settings()
-    token = tg['token']
-    group_id = tg['group_id']
-    
-    caption = (
-        f"🆕 YANGI MAHSULOT\n\n"
-        f"📦 {product.name}\n"
-        f"💰 {product.price:,.0f} so'm\n"
-        f"🗃 1 qutida: {product.units_per_box} dona"
-    )
-    
-    try:
-        if product.image:
-            url = f"https://api.telegram.org/bot{token}/sendPhoto"
-            with open(product.image.path, 'rb') as photo:
-                requests.post(url, data={
-                    "chat_id": group_id,
-                    "caption": caption
-                }, files={"photo": photo})
-        else:
-            url = f"https://api.telegram.org/bot{token}/sendMessage"
-            requests.post(url, data={
-                "chat_id": group_id,
-                "text": caption
-            })
-    except Exception as e:
-        print(f"Telegram error: {type(e).__name__}")
-
-
-def send_telegram_price_change(product, old_price, new_price):
-    tg = get_telegram_settings()
-    token = tg['token']
-    group_id = tg['group_id']
-    
-    price_diff = new_price - old_price
-    if price_diff > 0:
-        direction = "📈 NARX OSHDI"
-        arrow = "⬆️"
-    else:
-        direction = "📉 NARX PASAYDI"
-        arrow = "⬇️"
-    
-    caption = (
-        f"{direction}\n\n"
-        f"📦 {product.name}\n"
-        f"❌ Eski narx: {old_price:,.0f} so'm\n"
-        f"{arrow} Yangi narx: {new_price:,.0f} so'm\n"
-        f"{'+' if price_diff > 0 else ''}{price_diff:,.0f} so'm farq\n"
-        f"🗃 1 qutida: {product.units_per_box} dona"
-    )
-    
-    try:
-        if product.image:
-            url = f"https://api.telegram.org/bot{token}/sendPhoto"
-            with open(product.image.path, 'rb') as photo:
-                requests.post(url, data={
-                    "chat_id": group_id,
-                    "caption": caption
-                }, files={"photo": photo})
-        else:
-            url = f"https://api.telegram.org/bot{token}/sendMessage"
-            requests.post(url, data={
-                "chat_id": group_id,
-                "text": caption
-            })
-    except Exception as e:
-        print(f"Telegram error: {type(e).__name__}")
-
-
-def send_telegram_product_restored(product, price_changed=False, old_price=None, new_price=None):
-    tg = get_telegram_settings()
-    token = tg['token']
-    group_id = tg['group_id']
-    
-    if price_changed and old_price is not None and new_price is not None:
-        price_diff = new_price - old_price
-        if price_diff > 0:
-            arrow = "⬆️"
-        else:
-            arrow = "⬇️"
-        caption = (
-            f"✅ MAHSULOT MAVJUD (narx o'zgardi)\n\n"
-            f"📦 {product.name}\n"
-            f"💵 Yangi narx: {new_price:,.0f} so'm {'(+)' if price_diff > 0 else ''}{price_diff:,.0f} so'm {arrow}\n"
-            f"🗃 1 qutida: {product.units_per_box} dona"
+def customer_login(request):
+    if has_catalog_access(request.user):
+        return redirect('index')
+    next_url = request.POST.get('next') or request.GET.get('next', '')
+    if not url_has_allowed_host_and_scheme(next_url, {request.get_host()}, request.is_secure()):
+        next_url = '/'
+    error = ''
+    if request.method == 'POST':
+        user = authenticate(
+            request,
+            username=request.POST.get('username', '').strip(),
+            password=request.POST.get('password', ''),
         )
-    else:
-        caption = (
-            f"✅ MAHSULOT MAVJUD\n\n"
-            f"📦 {product.name}\n"
-            f"💰 {product.price:,.0f} so'm\n"
-            f"🗃 1 qutida: {product.units_per_box} dona"
-        )
-    
-    try:
-        if product.image:
-            url = f"https://api.telegram.org/bot{token}/sendPhoto"
-            with open(product.image.path, 'rb') as photo:
-                requests.post(url, data={
-                    "chat_id": group_id,
-                    "caption": caption
-                }, files={"photo": photo})
-        else:
-            url = f"https://api.telegram.org/bot{token}/sendMessage"
-            requests.post(url, data={
-                "chat_id": group_id,
-                "text": caption
-            })
-    except Exception as e:
-        print(f"Telegram error: {type(e).__name__}")
+        if user is not None and has_catalog_access(user):
+            login(request, user)
+            return redirect(next_url)
+        error = "Login yoki parol noto'g'ri"
+    return render(request, 'catalog/login.html', {
+        'site_settings': SiteSettings.get_settings(),
+        'next': next_url,
+        'error': error,
+    })
 
 
-def send_telegram_product_unavailable(product):
-    tg = get_telegram_settings()
-    token = tg['token']
-    group_id = tg['group_id']
-    
-    caption = (
-        f"⛔ MAHSULOT QOLMADI\n\n"
-        f"📦 {product.name}\n"
-        f"💰 {product.price:,.0f} so'm\n"
-        f"🗃 1 qutida: {product.units_per_box} dona\n\n"
-        f"Bu mahsulot hozirda katalogda ko'rsatilmaydi."
-    )
-    
-    try:
-        if product.image:
-            url = f"https://api.telegram.org/bot{token}/sendPhoto"
-            with open(product.image.path, 'rb') as photo:
-                requests.post(url, data={
-                    "chat_id": group_id,
-                    "caption": caption
-                }, files={"photo": photo})
-        else:
-            url = f"https://api.telegram.org/bot{token}/sendMessage"
-            requests.post(url, data={
-                "chat_id": group_id,
-                "text": caption
-            })
-    except Exception as e:
-        print(f"Telegram error: {type(e).__name__}")
+@require_POST
+def customer_logout(request):
+    logout(request)
+    return redirect('customer_login')
 
 
+@customer_required
 def index(request):
     categories = Category.objects.filter(products__isnull=False).distinct().order_by('order', 'name')
     products = Product.objects.filter(is_available=True).select_related('category').annotate(
@@ -185,21 +67,60 @@ def index(request):
         'categories': categories,
         'products': products,
         'site_settings': site_settings,
+        'customer': getattr(request.user, 'customer', None),
     })
 
 
-@csrf_exempt
-def send_order_telegram(request):
+class CartError(Exception):
+    """Savat bo'sh, noto'g'ri yoki katalogdagi holatga mos emas."""
+
+
+def build_order_items(cart):
+    """Savatni bazadagi mahsulotlar bilan solishtirib, OrderItem ro'yxatini qaytaradi.
+
+    Mijoz ko'rgan narx eskirgan bo'lsa buyurtma qabul qilinmaydi.
+    """
+    quantities, seen_prices = {}, {}
+    try:
+        for item in cart:
+            product_id, qty = int(item['id']), int(item['qty'])
+            if not 1 <= qty <= 100000:
+                raise CartError('cart_invalid')
+            quantities[product_id] = quantities.get(product_id, 0) + qty
+            seen_prices[product_id] = Decimal(str(item['price']))
+    except (KeyError, TypeError, ValueError, InvalidOperation):
+        raise CartError('cart_invalid')
+    if not quantities:
+        raise CartError('cart_invalid')
+
+    products = Product.objects.filter(is_available=True).in_bulk(quantities)
+    items = []
+    for product_id, qty in quantities.items():
+        product = products.get(product_id)
+        if product is None:
+            raise CartError('cart_changed')
+        # Katalogda narx butun songa yaxlitlab ko'rsatiladi
+        price = product.price.quantize(Decimal(1), rounding=ROUND_HALF_UP)
+        if price != seen_prices[product_id]:
+            raise CartError('cart_changed')
+        items.append(OrderItem(product=product, name=product.name, price=price, qty=qty))
+    return items
+
+
+@customer_required_api
+def send_order(request):
     if request.method != 'POST':
         return JsonResponse({'error': 'Method not allowed'}, status=405)
     
     try:
         data = json.loads(request.body)
-        name = data.get('name', '')
-        address = data.get('address', '')  # This is the selected region from dropdown
-        phone = data.get('phone', '')
-        comment = data.get('comment', '')
-        cart = data.get('cart', [])
+        name = str(data.get('name', '')).strip()[:200]
+        address = str(data.get('address', '')).strip()[:200]  # This is the selected region from dropdown
+        phone = str(data.get('phone', '')).strip()[:50]
+        comment = str(data.get('comment', '')).strip()[:2000]
+        if not name or not address or not phone:
+            return JsonResponse({'error': 'fields_required'}, status=400)
+        items = build_order_items(data.get('cart', []))
         
         # Check if order can be placed today based on schedule
         today_weekday = datetime.now().weekday()  # 0=Monday, 6=Sunday
@@ -257,44 +178,21 @@ def send_order_telegram(request):
             # No schedule set for today, allow order
             pass
         
-        lines = ["🛒 YANGI BUYURTMA\n"]
-        lines.append(f"👤 {name}")
-        lines.append(f"📍 {address}")
-        lines.append(f"📞 {phone}")
-        if comment:
-            lines.append(f"💬 {comment}")
-        lines.append("")
-        
-        total = 0
-        for index, item in enumerate(cart, start=1):
-            subtotal = item['price'] * item['qty']
-            total += subtotal
-            lines.append(
-                f"{index}. <i>{item['name']}</i>: <b>{item['qty']}x</b> = "
-                f"{subtotal:,.0f} so'm"
+        with transaction.atomic():
+            order = Order.objects.create(
+                customer=getattr(request.user, 'customer', None),
+                name=name, address=address, phone=phone, comment=comment,
+                total=sum(item.subtotal for item in items),
             )
-        
-        lines.append(f"\n💵 SUMMA: {total:,.0f} so'm")
-        
-        message = "\n".join(lines)
-        
-        tg = get_telegram_settings()
-        url = f"https://api.telegram.org/bot{tg['token']}/sendMessage"
-        response = requests.post(url, data={
-            "chat_id": tg['owner_id'],
-            "text": message,
-            "parse_mode": "HTML"
-        }, timeout=15)
-        if not response.ok:
-            print(f"Telegram error: HTTP {response.status_code}")
-            return JsonResponse({'error': 'Buyurtma yuborilmadi'}, status=502)
-        
-        return JsonResponse({'success': True})
-    
-    except Exception as e:
-        # Xato matnida bot tokeni bo'lishi mumkin, shuning uchun faqat turi yoziladi
-        print(f"Order error: {type(e).__name__}")
-        return JsonResponse({'error': 'Buyurtma yuborilmadi'}, status=500)
+            for item in items:
+                item.order = order
+            OrderItem.objects.bulk_create(items)
+        return JsonResponse({'success': True, 'order_id': order.id})
+
+    except CartError as e:
+        return JsonResponse({'error': str(e)}, status=409)
+    except (ValueError, AttributeError):
+        return JsonResponse({'error': 'bad_request'}, status=400)
 
 
 @admin_required
@@ -306,6 +204,8 @@ def admin_dashboard(request):
         'total_categories': total_categories,
         'total_products': total_products,
         'available_products': available_products,
+        'total_customers': Customer.objects.filter(user__is_active=True).count(),
+        'new_orders': Order.objects.filter(status='new').count(),
     })
 
 
@@ -467,7 +367,6 @@ def product_add(request):
         else:
             product.new_until = None
         product.save()
-        send_telegram_new_product(product)
         messages.success(request, f'"{name}" mahsuloti muvaffaqiyatli qo\'shildi')
         return redirect('admin_product_list')
     return render(request, 'admin_panel/product_form.html', {
@@ -533,8 +432,6 @@ def product_edit(request, product_id):
         if image:
             product.image = image
         product.save()
-        if price_changed:
-            send_telegram_price_change(product, old_price, new_price)
         messages.success(request, f'"{name}" mahsuloti yangilandi')
         return redirect('admin_product_list')
     return render(request, 'admin_panel/product_form.html', {
@@ -595,34 +492,19 @@ def admin_settings(request):
     if request.method == 'POST':
         site_name = request.POST.get('site_name', '').strip()
         contact_info = request.POST.get('contact_info', '').strip()
-        telegram_bot_token = request.POST.get('telegram_bot_token', '').strip()
-        telegram_group_id = request.POST.get('telegram_group_id', '').strip()
-        telegram_owner_id = request.POST.get('telegram_owner_id', '').strip()
         if not site_name:
             errors['site_name'] = 'Sayt nomi majburiy'
         if not contact_info:
             errors['contact_info'] = "Bog'lanish ma'lumoti majburiy"
-        if not telegram_bot_token and not settings.TELEGRAM_BOT_TOKEN:
-            errors['telegram_bot_token'] = 'Telegram bot token majburiy'
-        if not telegram_group_id and not settings.TELEGRAM_GROUP_ID:
-            errors['telegram_group_id'] = 'Telegram guruh ID majburiy'
-        if not telegram_owner_id and not settings.TELEGRAM_OWNER_ID:
-            errors['telegram_owner_id'] = 'Telegram shaxsiy chat ID majburiy'
         if errors:
             return render(request, 'admin_panel/settings.html', {
                 'site_settings': site_settings,
                 'errors': errors,
                 'site_name': site_name,
                 'contact_info': contact_info,
-                'telegram_bot_token': telegram_bot_token,
-                'telegram_group_id': telegram_group_id,
-                'telegram_owner_id': telegram_owner_id,
             })
         site_settings.site_name = site_name
         site_settings.contact_info = contact_info
-        site_settings.telegram_bot_token = telegram_bot_token
-        site_settings.telegram_group_id = telegram_group_id
-        site_settings.telegram_owner_id = telegram_owner_id
         site_settings.save()
         messages.success(request, 'Sozlamalar muvaffaqiyatli yangilandi')
         return redirect('admin_settings')
@@ -677,6 +559,7 @@ def admin_jadval(request):
     })
 
 
+@customer_required_api
 def get_today_regions(request):
     """API endpoint to get today's regions for validation"""
     if request.method != 'GET':
@@ -711,6 +594,7 @@ def get_today_regions(request):
         return JsonResponse({'error': str(e)}, status=500)
 
 
+@customer_required_api
 def get_all_regions(request):
     """API endpoint to get all unique regions from the entire week's schedule"""
     if request.method != 'GET':
@@ -745,11 +629,8 @@ def toggle_product_availability(request):
     product_id = request.POST.get('product_id')
     is_available = request.POST.get('is_available') == 'true'
     product = get_object_or_404(Product, id=product_id)
-    was_available = product.is_available
     product.is_available = is_available
     product.save()
-    if was_available and not is_available:
-        send_telegram_product_unavailable(product)
     return JsonResponse({'success': True})
 
 
@@ -831,15 +712,112 @@ def archived_stats_api(request):
 @admin_required
 def restore_product(request, product_id):
     product = get_object_or_404(Product, id=product_id)
-    price_changed = False
-    old_price = None
-    new_price = None
-    if product.show_price_change and product.previous_price:
-        price_changed = True
-        old_price = product.previous_price
-        new_price = product.price
     product.is_available = True
     product.save()
-    send_telegram_product_restored(product, price_changed, old_price, new_price)
     messages.success(request, f'"{product.name}" mahsuloti qayta tiklandi')
     return redirect('admin_archived_products')
+
+
+def generate_password():
+    # O'xshash belgilar (0/o, 1/l/i) ishlatilmaydi
+    return get_random_string(10, 'abcdefghjkmnpqrstuvwxyz23456789')
+
+
+@admin_required
+def customer_list(request):
+    customers = Customer.objects.select_related('user').annotate(order_count=Count('orders'))
+    return render(request, 'admin_panel/customer_list.html', {'customers': customers})
+
+
+def customer_form(request, customer=None):
+    errors = {}
+    if request.method == 'POST':
+        values = {key: request.POST.get(key, '').strip() for key in ('name', 'phone', 'username', 'password')}
+        user = customer.user if customer else User()
+        if not values['name']:
+            errors['name'] = 'Mijoz ismi majburiy'
+        elif len(values['name']) > 200:
+            errors['name'] = 'Ism juda uzun'
+        if len(values['phone']) > 50:
+            errors['phone'] = 'Telefon raqami juda uzun'
+        try:
+            User._meta.get_field('username').clean(values['username'], user)
+        except ValidationError:
+            errors['username'] = "Login majburiy: faqat harf, raqam va @ . + - _ belgilari"
+        else:
+            if User.objects.filter(username__iexact=values['username']).exclude(pk=user.pk).exists():
+                errors['username'] = 'Bu login band'
+        if values['password'] or not customer:
+            if len(values['password']) < 8:
+                errors['password'] = "Parol kamida 8 ta belgidan iborat bo'lsin"
+        if not errors:
+            user.username = values['username']
+            if values['password']:
+                user.set_password(values['password'])
+            with transaction.atomic():
+                user.save()
+                Customer.objects.update_or_create(
+                    user=user, defaults={'name': values['name'], 'phone': values['phone']},
+                )
+            text = f'"{values["name"]}" saqlandi. Login: {values["username"]}'
+            if values['password']:
+                text += f' | Parol: {values["password"]} (mijozga yuboring, u qayta ko\'rsatilmaydi)'
+            messages.success(request, text)
+            return redirect('admin_customer_list')
+    elif customer:
+        values = {'name': customer.name, 'phone': customer.phone, 'username': customer.user.username, 'password': ''}
+    else:
+        values = {'name': '', 'phone': '', 'username': '', 'password': generate_password()}
+    return render(request, 'admin_panel/customer_form.html', {
+        'customer': customer, 'values': values, 'errors': errors,
+        'suggested_password': generate_password(),
+    })
+
+
+@admin_required
+def customer_add(request):
+    return customer_form(request)
+
+
+@admin_required
+def customer_edit(request, customer_id):
+    return customer_form(request, get_object_or_404(Customer.objects.select_related('user'), id=customer_id))
+
+
+@require_POST
+@admin_required
+def customer_toggle(request, customer_id):
+    """Bloklash / blokdan chiqarish. Bloklangan mijoz saytdan darhol chiqariladi."""
+    customer = get_object_or_404(Customer.objects.select_related('user'), id=customer_id)
+    customer.user.is_active = not customer.user.is_active
+    customer.user.save(update_fields=['is_active'])
+    state = 'blokdan chiqarildi' if customer.user.is_active else 'bloklandi'
+    messages.success(request, f'"{customer.name}" {state}')
+    return redirect('admin_customer_list')
+
+
+@admin_required
+def order_list(request):
+    status = request.GET.get('status', '')
+    orders = Order.objects.select_related('customer__user').prefetch_related('items')
+    if status in dict(Order.STATUS_CHOICES):
+        orders = orders.filter(status=status)
+    else:
+        status = ''
+    return render(request, 'admin_panel/order_list.html', {
+        'page': Paginator(orders, 30).get_page(request.GET.get('page')),
+        'statuses': Order.STATUS_CHOICES,
+        'selected_status': status,
+    })
+
+
+@require_POST
+@admin_required
+def order_status(request, order_id):
+    order = get_object_or_404(Order, id=order_id)
+    status = request.POST.get('status', '')
+    if status in dict(Order.STATUS_CHOICES):
+        order.status = status
+        order.save(update_fields=['status'])
+        messages.success(request, f'#{order.id} buyurtma: {order.get_status_display()}')
+    return redirect('admin_order_list')

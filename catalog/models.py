@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
@@ -8,9 +9,6 @@ from django.utils.text import slugify
 class SiteSettings(models.Model):
     site_name = models.CharField(max_length=200, default='Katalog.uz')
     contact_info = models.CharField(max_length=300, default="Bog'lanish: info@katalog.uz")
-    telegram_bot_token = models.CharField(max_length=200, blank=True, default='')
-    telegram_group_id = models.CharField(max_length=50, blank=True, default='')
-    telegram_owner_id = models.CharField(max_length=50, blank=True, default='')
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -129,3 +127,53 @@ class DailySchedule(models.Model):
         if self.region3:
             regions.append(self.region3)
         return regions
+
+
+class Customer(models.Model):
+    """Admin ochgan mijoz akkaunti. Bloklash user.is_active orqali."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='customer')
+    name = models.CharField(max_length=200)
+    phone = models.CharField(max_length=50, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class Order(models.Model):
+    STATUS_CHOICES = [
+        ('new', 'Yangi'),
+        ('done', 'Bajarildi'),
+        ('cancelled', 'Bekor qilindi'),
+    ]
+
+    customer = models.ForeignKey(Customer, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
+    name = models.CharField(max_length=200)
+    address = models.CharField(max_length=200)
+    phone = models.CharField(max_length=50)
+    comment = models.TextField(blank=True)
+    total = models.DecimalField(max_digits=16, decimal_places=2)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='new')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f'#{self.pk} {self.name}'
+
+
+class OrderItem(models.Model):
+    """Nom va narx buyurtma paytidagi holatda saqlanadi."""
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items')
+    product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True)
+    name = models.CharField(max_length=300)
+    price = models.DecimalField(max_digits=12, decimal_places=2)
+    qty = models.PositiveIntegerField()
+
+    @property
+    def subtotal(self):
+        return self.price * self.qty

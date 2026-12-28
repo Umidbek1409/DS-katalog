@@ -21,11 +21,6 @@ if not SECRET_KEY:
         raise ImproperlyConfigured('SECRET_KEY environment variable is required when DEBUG is off.')
     SECRET_KEY = 'django-insecure-fallback-key-for-dev-only'
 
-# Admin paneldagi Telegram maydonlari bo'sh bo'lsa, shu qiymatlar ishlatiladi
-TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip()
-TELEGRAM_GROUP_ID = os.environ.get('TELEGRAM_GROUP_ID', '').strip()
-TELEGRAM_OWNER_ID = os.environ.get('TELEGRAM_OWNER_ID', '').strip()
-
 ALLOWED_HOSTS_ENV = os.environ.get('ALLOWED_HOSTS', '')
 if ALLOWED_HOSTS_ENV:
     ALLOWED_HOSTS = ALLOWED_HOSTS_ENV.split(',')
@@ -103,7 +98,7 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-LOGIN_URL = '/admin-panel/login/'
+LOGIN_URL = '/login/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

@@ -18,9 +18,3 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      - key: TELEGRAM_BOT_TOKEN
-        sync: false
-      - key: TELEGRAM_GROUP_ID
-        sync: false
-      - key: TELEGRAM_OWNER_ID
-        sync: false

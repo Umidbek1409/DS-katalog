@@ -1,0 +1,53 @@
+{% extends 'admin_panel/base.html' %}
+{% block title %}Mijozlar - Admin Panel{% endblock %}
+{% block topbar_title %}Mijozlar{% endblock %}
+
+{% block content %}
+<div class="action-row">
+  <h2>Mijozlar ro'yxati</h2>
+  <a href="{% url 'admin_customer_add' %}" class="btn btn-primary">+ Mijoz qo'shish</a>
+</div>
+
+<div class="table-container table-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Ismi</th>
+        <th>Login</th>
+        <th>Telefon</th>
+        <th>Buyurtmalar</th>
+        <th>Oxirgi kirish</th>
+        <th>Holati</th>
+        <th style="min-width:200px;">Amallar</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for customer in customers %}
+      <tr>
+        <td>{{ customer.name }}</td>
+        <td>{{ customer.user.username }}</td>
+        <td>{{ customer.phone|default:"-" }}</td>
+        <td>{{ customer.order_count }}</td>
+        <td>{{ customer.user.last_login|date:"d.m.Y H:i"|default:"Hali kirmagan" }}</td>
+        <td>{% if customer.user.is_active %}<span style="color:#198754;">Faol</span>{% else %}<span style="color:#dc3545;">Bloklangan</span>{% endif %}</td>
+        <td>
+          <a href="{% url 'admin_customer_edit' customer.id %}" class="btn btn-primary btn-sm">Tahrirlash</a>
+          <form method="post" action="{% url 'admin_customer_toggle' customer.id %}" style="display:inline;">
+            {% csrf_token %}
+            {% if customer.user.is_active %}
+            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Mijoz bloklansinmi? U saytga kira olmaydi.')">Bloklash</button>
+            {% else %}
+            <button type="submit" class="btn btn-success btn-sm">Blokdan chiqarish</button>
+            {% endif %}
+          </form>
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="7" style="text-align:center;padding:40px;color:#999;">Hozircha mijozlar yo'q</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

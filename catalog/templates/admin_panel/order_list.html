@@ -1,0 +1,76 @@
+{% extends 'admin_panel/base.html' %}
+{% load custom_tags %}
+{% block title %}Buyurtmalar - Admin Panel{% endblock %}
+{% block topbar_title %}Buyurtmalar{% endblock %}
+
+{% block content %}
+<div class="action-row">
+  <h2>Buyurtmalar</h2>
+  <form method="get" class="filter-bar" style="margin:0;">
+    <select name="status" onchange="this.form.submit()" aria-label="Holati">
+      <option value="">Barchasi</option>
+      {% for value, label in statuses %}
+      <option value="{{ value }}" {% if value == selected_status %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </form>
+</div>
+
+<div class="table-container table-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>№</th>
+        <th style="min-width:110px;">Sana</th>
+        <th style="min-width:180px;">Mijoz</th>
+        <th style="min-width:240px;">Mahsulotlar</th>
+        <th style="min-width:120px;">Summa</th>
+        <th style="min-width:140px;">Holati</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for order in page %}
+      <tr style="vertical-align:top;">
+        <td>{{ order.id }}</td>
+        <td>{{ order.created_at|date:"d.m.Y H:i" }}</td>
+        <td>
+          <strong>{{ order.name }}</strong><br>
+          {{ order.phone }}<br>
+          {{ order.address }}<br>
+          <small style="color:#888;">Akkaunt: {% if order.customer %}{{ order.customer.name }} ({{ order.customer.user.username }}){% else %}admin{% endif %}</small>
+          {% if order.comment %}<br><em>{{ order.comment|linebreaksbr }}</em>{% endif %}
+        </td>
+        <td>
+          {% for item in order.items.all %}
+          <div>{{ item.name }}: {{ item.qty }} × {{ item.price|money }} = {{ item.subtotal|money }}</div>
+          {% endfor %}
+        </td>
+        <td><strong>{{ order.total|money }} so'm</strong></td>
+        <td>
+          <form method="post" action="{% url 'admin_order_status' order.id %}">
+            {% csrf_token %}
+            <select name="status" onchange="this.form.submit()" aria-label="Buyurtma holati">
+              {% for value, label in statuses %}
+              <option value="{{ value }}" {% if value == order.status %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </form>
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="6" style="text-align:center;padding:40px;color:#999;">Buyurtmalar yo'q</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if page.paginator.num_pages > 1 %}
+<div style="display:flex;gap:12px;align-items:center;margin-top:16px;">
+  {% if page.has_previous %}<a class="btn btn-primary btn-sm" href="?status={{ selected_status }}&page={{ page.previous_page_number }}">Oldingi</a>{% endif %}
+  <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn btn-primary btn-sm" href="?status={{ selected_status }}&page={{ page.next_page_number }}">Keyingi</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

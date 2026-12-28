@@ -18,7 +18,11 @@
         <div class="search-container">
           <input type="text" id="search-input" class="search-input" placeholder="Qidirish..." aria-label="Mahsulotlarni qidirish">
         </div>
-        <span class="tagline">Sifatli mahsulotlar</span>
+        <span class="tagline">{% if customer %}{{ customer.name }}{% else %}Admin{% endif %}</span>
+        <form method="post" action="{% url 'customer_logout' %}">
+          {% csrf_token %}
+          <button type="submit" style="background:none;border:1px solid rgba(255,255,255,0.5);color:#fff;border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;">Chiqish</button>
+        </form>
       </div>
     </header>
 
@@ -162,7 +166,7 @@
        <div style="padding:1.5rem 2.5rem 2rem;">
          <div class="form-group" style="margin-bottom:1rem;">
            <label style="display:block; font-size:12px; font-weight:500; color:#888; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:6px;">Ismingiz *</label>
-           <input type="text" id="checkout-name" placeholder="To'liq ismingiz" style="width:100%; padding:11px 14px; border:1.5px solid #e0e0e0; border-radius:8px; font-size:15px; color:#1a1a2e; outline:none; transition:border-color 0.2s;" onfocus="this.style.borderColor='#1a1a2e'" onblur="this.style.borderColor='#e0e0e0'">
+           <input type="text" id="checkout-name" value="{{ customer.name }}" placeholder="To'liq ismingiz" style="width:100%; padding:11px 14px; border:1.5px solid #e0e0e0; border-radius:8px; font-size:15px; color:#1a1a2e; outline:none; transition:border-color 0.2s;" onfocus="this.style.borderColor='#1a1a2e'" onblur="this.style.borderColor='#e0e0e0'">
          </div>
         <div class="form-group" style="margin-bottom:1rem;">
             <label style="display:block; font-size:12px; font-weight:500; color:#888; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:6px;">Manzilingiz *</label>
@@ -172,7 +176,7 @@
         </div>
          <div class="form-group" style="margin-bottom:1rem;">
            <label style="display:block; font-size:12px; font-weight:500; color:#888; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:6px;">Telefon raqamingiz *</label>
-           <input type="tel" id="checkout-phone" placeholder="+998 90 123 45 67" style="width:100%; padding:11px 14px; border:1.5px solid #e0e0e0; border-radius:8px; font-size:15px; color:#1a1a2e; outline:none; transition:border-color 0.2s;" onfocus="this.style.borderColor='#1a1a2e'" onblur="this.style.borderColor='#e0e0e0'">
+           <input type="tel" id="checkout-phone" value="{{ customer.phone }}" placeholder="+998 90 123 45 67" style="width:100%; padding:11px 14px; border:1.5px solid #e0e0e0; border-radius:8px; font-size:15px; color:#1a1a2e; outline:none; transition:border-color 0.2s;" onfocus="this.style.borderColor='#1a1a2e'" onblur="this.style.borderColor='#e0e0e0'">
          </div>
          <div class="form-group" style="margin-bottom:1rem;">
            <label style="display:block; font-size:12px; font-weight:500; color:#888; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:6px;">Izoh (ixtiyoriy)</label>
@@ -439,6 +443,18 @@
         showCartToast(name);
     }
 
+    // Savatdagi narxlarni katalog bilan tenglashtiradi, yo'q mahsulotlarni olib tashlaydi
+    function syncCart() {
+        const cart = getCart().filter(item => productsData.some(p => p.id === Number(item.id)));
+        cart.forEach(item => {
+            const product = productsData.find(p => p.id === Number(item.id));
+            item.price = product.price;
+            item.name = product.name;
+            item.image = product.image;
+        });
+        localStorage.setItem('cart', JSON.stringify(cart));
+    }
+
     // Cart modal
     const cartModal = document.getElementById('cartModal');
 
@@ -514,6 +530,7 @@
 
      // Initialize cart bar on page load
      document.addEventListener('DOMContentLoaded', function() {
+         syncCart();
          updateCartUI();
          loadAllRegionsForSelect();
          loadTodayRegionsBanner();
@@ -673,7 +690,7 @@
 
         fetch('/send-order/', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
             body: JSON.stringify({ name, address, phone, comment, cart })
         })
         .then(res => res.json())
@@ -681,6 +698,11 @@
             if (data.success) {
                 closeCheckoutModal();
                 showSuccessOverlay();
+            } else if (data.error === 'login_required') {
+                window.location.href = '{% url "customer_login" %}';
+            } else if (data.error === 'cart_changed') {
+                alert("Savatdagi mahsulot narxi yoki mavjudligi o'zgardi. Savat yangilanadi, iltimos, tekshirib qayta yuboring.");
+                window.location.reload();
             } else if (data.error === 'schedule_restriction') {
                 closeCheckoutModal();
                 // Format the message with colored regions

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Admin Panel{% endblock %}</title>
-  {% load static %}
+  {% load static custom_tags %}
   <link rel="stylesheet" href="{% static 'css/admin.css' %}">
   {% block extra_css %}{% endblock %}
 </head>
@@ -20,6 +20,9 @@
       <li><a href="{% url 'admin_category_list' %}" class="{% if 'category' in request.resolver_match.url_name %}active{% endif %}">Kategoriyalar</a></li>
       <li><a href="{% url 'admin_product_list' %}" class="{% if request.resolver_match.url_name == 'admin_product_list' or request.resolver_match.url_name == 'admin_product_add' or request.resolver_match.url_name == 'admin_product_edit' %}active{% endif %}">Mahsulotlar</a></li>
       <li><a href="{% url 'admin_archived_products' %}" class="{% if request.resolver_match.url_name == 'admin_archived_products' %}active{% endif %}">Yo'q mahsulotlar</a></li>
+      {% new_orders_count as new_orders_total %}
+      <li><a href="{% url 'admin_order_list' %}" class="{% if request.resolver_match.url_name == 'admin_order_list' %}active{% endif %}">Buyurtmalar{% if new_orders_total %} <span style="background:#dc3545;color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;">{{ new_orders_total }}</span>{% endif %}</a></li>
+      <li><a href="{% url 'admin_customer_list' %}" class="{% if 'customer' in request.resolver_match.url_name %}active{% endif %}">Mijozlar</a></li>
       <li><a href="{% url 'admin_settings' %}" class="{% if request.resolver_match.url_name == 'admin_settings' %}active{% endif %}">Sozlamalar</a></li>
       <li><a href="{% url 'admin_jadval' %}" class="{% if 'jadval' in request.resolver_match.url_name %}active{% endif %}">Jadval</a></li>
       <li><a href="/">Saytni ko'rish</a></li>
