@@ -1,0 +1,27 @@
+{% extends 'admin_panel/base.html' %}
+{% block title %}{% if agent %}Agentni tahrirlash{% else %}Yangi agent{% endif %} - Admin Panel{% endblock %}
+{% block topbar_title %}{% if agent %}Agentni tahrirlash{% else %}Yangi agent{% endif %}{% endblock %}
+
+{% block content %}
+<div class="form-card">
+  <h2>{% if agent %}Agentni tahrirlash{% else %}Yangi agent qo'shish{% endif %}</h2>
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-group">
+      <label for="name">Ismi *</label>
+      <input type="text" id="name" name="name" value="{{ values.name }}" maxlength="200" required>
+      {% if errors.name %}<div class="error-text">{{ errors.name }}</div>{% endif %}
+    </div>
+    <div class="form-group">
+      <label for="phone">Telefon *</label>
+      <input type="text" id="phone" name="phone" value="{{ values.phone }}" maxlength="50" placeholder="+998 90 123 45 67" required>
+      {% if errors.phone %}<div class="error-text">{{ errors.phone }}</div>{% endif %}
+    </div>
+    <p style="color:#666;font-size:13px;">Ism va telefonni shu agentga biriktirilgan mijozlar saytda ko'radi.</p>
+    <div style="display:flex;gap:12px;margin-top:20px;">
+      <button type="submit" class="btn btn-primary">Saqlash</button>
+      <a href="{% url 'admin_agent_list' %}" class="btn" style="background:#6c757d;color:#fff;">Bekor qilish</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

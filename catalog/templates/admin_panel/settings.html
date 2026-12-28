@@ -151,6 +151,24 @@
         {% if errors.contact_info %}<div class="error-text">{{ errors.contact_info }}</div>{% endif %}
       </div>
 
+      <div class="form-group">
+        <label for="admin_name">
+          Admin ismi
+          <span class="label-hint">— mijozlarga saytda ko'rsatiladi</span>
+        </label>
+        <input type="text" id="admin_name" name="admin_name" maxlength="200" value="{{ admin_name|default:site_settings.admin_name }}">
+        {% if errors.admin_name %}<div class="error-text">{{ errors.admin_name }}</div>{% endif %}
+      </div>
+
+      <div class="form-group">
+        <label for="admin_phone">
+          Admin telefoni
+          <span class="label-hint">— mijozlarga saytda ko'rsatiladi</span>
+        </label>
+        <input type="text" id="admin_phone" name="admin_phone" maxlength="50" value="{{ admin_phone|default:site_settings.admin_phone }}" placeholder="+998 90 123 45 67">
+        {% if errors.admin_phone %}<div class="error-text">{{ errors.admin_phone }}</div>{% endif %}
+      </div>
+
       <div class="form-actions">
         <button type="submit" class="btn-save">Saqlash</button>
         <button type="button" class="btn-reset" onclick="location.reload()">Bekor qilish</button>

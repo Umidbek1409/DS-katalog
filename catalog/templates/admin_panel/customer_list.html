@@ -5,7 +5,16 @@
 {% block content %}
 <div class="action-row">
   <h2>Mijozlar ro'yxati</h2>
-  <a href="{% url 'admin_customer_add' %}" class="btn btn-primary">+ Mijoz qo'shish</a>
+  <form method="get" class="filter-bar" style="margin:0;">
+    <select name="agent" onchange="this.form.submit()" aria-label="Agent">
+      <option value="">Barcha agentlar</option>
+      {% for agent in agents %}
+      <option value="{{ agent.id }}" {% if agent.id|stringformat:"d" == selected_agent %}selected{% endif %}>{{ agent.name }}</option>
+      {% endfor %}
+      <option value="none" {% if selected_agent == 'none' %}selected{% endif %}>Agentsiz</option>
+    </select>
+    <a href="{% url 'admin_customer_add' %}" class="btn btn-primary">+ Mijoz qo'shish</a>
+  </form>
 </div>
 
 <div class="table-container table-scroll">
@@ -15,6 +24,7 @@
         <th>Ismi</th>
         <th>Login</th>
         <th>Telefon</th>
+        <th>Agent</th>
         <th>Buyurtmalar</th>
         <th>Oxirgi kirish</th>
         <th>Holati</th>
@@ -27,6 +37,7 @@
         <td>{{ customer.name }}</td>
         <td>{{ customer.user.username }}</td>
         <td>{{ customer.phone|default:"-" }}</td>
+        <td>{% if customer.agent %}{{ customer.agent.name }}{% else %}<span style="color:#dc3545;">Biriktirilmagan</span>{% endif %}</td>
         <td>{{ customer.order_count }}</td>
         <td>{{ customer.user.last_login|date:"d.m.Y H:i"|default:"Hali kirmagan" }}</td>
         <td>{% if customer.user.is_active %}<span style="color:#198754;">Faol</span>{% else %}<span style="color:#dc3545;">Bloklangan</span>{% endif %}</td>
@@ -44,7 +55,7 @@
       </tr>
       {% empty %}
       <tr>
-        <td colspan="7" style="text-align:center;padding:40px;color:#999;">Hozircha mijozlar yo'q</td>
+        <td colspan="8" style="text-align:center;padding:40px;color:#999;">Hozircha mijozlar yo'q</td>
       </tr>
       {% endfor %}
     </tbody>

@@ -18,6 +18,17 @@
       {% if errors.phone %}<div class="error-text">{{ errors.phone }}</div>{% endif %}
     </div>
     <div class="form-group">
+      <label for="agent">Mas'ul agent *</label>
+      <select id="agent" name="agent" required>
+        <option value="">Agentni tanlang...</option>
+        {% for agent in agents %}
+        <option value="{{ agent.id }}" {% if agent.id|stringformat:"d" == values.agent %}selected{% endif %}>{{ agent.name }} ({{ agent.phone }})</option>
+        {% endfor %}
+      </select>
+      {% if errors.agent %}<div class="error-text">{{ errors.agent }}</div>{% endif %}
+      {% if not agents %}<div class="error-text">Hali agent yo'q. Avval <a href="{% url 'admin_agent_add' %}">agent qo'shing</a>.</div>{% endif %}
+    </div>
+    <div class="form-group">
       <label for="username">Login *</label>
       <input type="text" id="username" name="username" value="{{ values.username }}" maxlength="150" required>
       {% if errors.username %}<div class="error-text">{{ errors.username }}</div>{% endif %}

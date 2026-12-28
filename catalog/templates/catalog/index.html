@@ -1,4 +1,4 @@
-{% load static %}
+{% load static custom_tags %}
 <!DOCTYPE html>
 <html lang="uz">
 <head>
@@ -25,6 +25,19 @@
         </form>
       </div>
     </header>
+
+    {% if customer.agent or site_settings.admin_phone %}
+    <div class="contacts-bar">
+      <div class="container">
+        {% if customer.agent %}
+        <span>Sizning agentingiz: <strong>{{ customer.agent.name }}</strong> <a href="tel:{{ customer.agent.phone|tel }}">{{ customer.agent.phone }}</a></span>
+        {% endif %}
+        {% if site_settings.admin_phone %}
+        <span>Admin: <strong>{{ site_settings.admin_name }}</strong> <a href="tel:{{ site_settings.admin_phone|tel }}">{{ site_settings.admin_phone }}</a></span>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
 
     <nav class="category-nav">
     <div class="container">

@@ -929,3 +929,24 @@
     font-size: 0.85rem;
   }
 } */
+
+/* Agent va admin kontaktlari */
+.contacts-bar {
+  background: #eef1f8;
+  color: #1a1a2e;
+  font-size: 14px;
+  padding: 10px 0;
+}
+
+.contacts-bar .container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 32px;
+}
+
+.contacts-bar a {
+  color: #1a4fa3;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}

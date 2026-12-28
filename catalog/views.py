@@ -18,7 +18,7 @@ from django.utils.crypto import get_random_string
 from django.utils.http import url_has_allowed_host_and_scheme
 from datetime import timedelta
 from django.utils.dateparse import parse_datetime
-from .models import Category, Customer, DailySchedule, Order, OrderItem, Product, SiteSettings
+from .models import Agent, Category, Customer, DailySchedule, Order, OrderItem, Product, SiteSettings
 from .decorators import admin_required, customer_required, customer_required_api, has_catalog_access
 
 
@@ -121,9 +121,11 @@ def send_order(request):
             return JsonResponse({'error': 'fields_required'}, status=400)
         items = build_order_items(data.get('cart', []))
 
+        customer = getattr(request.user, 'customer', None)
+        agent = customer.agent if customer else None
         with transaction.atomic():
             order = Order.objects.create(
-                customer=getattr(request.user, 'customer', None),
+                customer=customer, agent=agent, agent_name=agent.name if agent else '',
                 name=name, phone=phone, comment=comment,
                 total=sum(item.subtotal for item in items),
             )
@@ -435,6 +437,12 @@ def admin_settings(request):
     if request.method == 'POST':
         site_name = request.POST.get('site_name', '').strip()
         contact_info = request.POST.get('contact_info', '').strip()
+        admin_name = request.POST.get('admin_name', '').strip()
+        admin_phone = request.POST.get('admin_phone', '').strip()
+        if not admin_name or len(admin_name) > 200:
+            errors['admin_name'] = 'Admin ismini kiriting (200 belgigacha)'
+        if not admin_phone or len(admin_phone) > 50:
+            errors['admin_phone'] = 'Admin telefonini kiriting (50 belgigacha)'
         if not site_name:
             errors['site_name'] = 'Sayt nomi majburiy'
         if not contact_info:
@@ -445,9 +453,13 @@ def admin_settings(request):
                 'errors': errors,
                 'site_name': site_name,
                 'contact_info': contact_info,
+                'admin_name': admin_name,
+                'admin_phone': admin_phone,
             })
         site_settings.site_name = site_name
         site_settings.contact_info = contact_info
+        site_settings.admin_name = admin_name
+        site_settings.admin_phone = admin_phone
         site_settings.save()
         messages.success(request, 'Sozlamalar muvaffaqiyatli yangilandi')
         return redirect('admin_settings')
@@ -602,16 +614,32 @@ def generate_password():
     return get_random_string(10, 'abcdefghjkmnpqrstuvwxyz23456789')
 
 
+def filter_by_agent(request, queryset):
+    """?agent=<id> bo'yicha filtr; 'none' - agenti yo'qlar."""
+    value = request.GET.get('agent', '')
+    if value == 'none':
+        return queryset.filter(agent=None), value
+    if value.isdecimal():
+        return queryset.filter(agent_id=int(value)), value
+    return queryset, ''
+
+
 @admin_required
 def customer_list(request):
-    customers = Customer.objects.select_related('user').annotate(order_count=Count('orders'))
-    return render(request, 'admin_panel/customer_list.html', {'customers': customers})
+    customers = Customer.objects.select_related('user', 'agent').annotate(order_count=Count('orders'))
+    customers, selected_agent = filter_by_agent(request, customers)
+    return render(request, 'admin_panel/customer_list.html', {
+        'customers': customers,
+        'agents': Agent.objects.all(),
+        'selected_agent': selected_agent,
+    })
 
 
 def customer_form(request, customer=None):
     errors = {}
     if request.method == 'POST':
-        values = {key: request.POST.get(key, '').strip() for key in ('name', 'phone', 'username', 'password')}
+        values = {key: request.POST.get(key, '').strip() for key in ('name', 'phone', 'username', 'password', 'agent')}
+        agent = Agent.objects.filter(pk=values['agent']).first() if values['agent'].isdecimal() else None
         user = customer.user if customer else User()
         if not values['name']:
             errors['name'] = 'Mijoz ismi majburiy'
@@ -619,6 +647,8 @@ def customer_form(request, customer=None):
             errors['name'] = 'Ism juda uzun'
         if len(values['phone']) > 50:
             errors['phone'] = 'Telefon raqami juda uzun'
+        if agent is None:
+            errors['agent'] = "Mas'ul agentni tanlang"
         try:
             User._meta.get_field('username').clean(values['username'], user)
         except ValidationError:
@@ -636,7 +666,7 @@ def customer_form(request, customer=None):
             with transaction.atomic():
                 user.save()
                 Customer.objects.update_or_create(
-                    user=user, defaults={'name': values['name'], 'phone': values['phone']},
+                    user=user, defaults={'name': values['name'], 'phone': values['phone'], 'agent': agent},
                 )
             text = f'"{values["name"]}" saqlandi. Login: {values["username"]}'
             if values['password']:
@@ -644,12 +674,16 @@ def customer_form(request, customer=None):
             messages.success(request, text)
             return redirect('admin_customer_list')
     elif customer:
-        values = {'name': customer.name, 'phone': customer.phone, 'username': customer.user.username, 'password': ''}
+        values = {
+            'name': customer.name, 'phone': customer.phone, 'username': customer.user.username,
+            'password': '', 'agent': str(customer.agent_id or ''),
+        }
     else:
-        values = {'name': '', 'phone': '', 'username': '', 'password': generate_password()}
+        values = {'name': '', 'phone': '', 'username': '', 'password': generate_password(), 'agent': ''}
     return render(request, 'admin_panel/customer_form.html', {
         'customer': customer, 'values': values, 'errors': errors,
         'suggested_password': generate_password(),
+        'agents': Agent.objects.all(),
     })
 
 
@@ -683,10 +717,13 @@ def order_list(request):
         orders = orders.filter(status=status)
     else:
         status = ''
+    orders, selected_agent = filter_by_agent(request, orders)
     return render(request, 'admin_panel/order_list.html', {
         'page': Paginator(orders, 30).get_page(request.GET.get('page')),
         'statuses': Order.STATUS_CHOICES,
         'selected_status': status,
+        'agents': Agent.objects.all(),
+        'selected_agent': selected_agent,
     })
 
 
@@ -700,3 +737,53 @@ def order_status(request, order_id):
         order.save(update_fields=['status'])
         messages.success(request, f'#{order.id} buyurtma: {order.get_status_display()}')
     return redirect('admin_order_list')
+
+
+@admin_required
+def agent_list(request):
+    agents = Agent.objects.annotate(
+        customer_count=Count('customers', distinct=True),
+        order_count=Count('orders', distinct=True),
+        new_order_count=Count('orders', filter=Q(orders__status='new'), distinct=True),
+    )
+    return render(request, 'admin_panel/agent_list.html', {'agents': agents})
+
+
+def agent_form(request, agent=None):
+    errors = {}
+    values = {'name': agent.name if agent else '', 'phone': agent.phone if agent else ''}
+    if request.method == 'POST':
+        values = {key: request.POST.get(key, '').strip() for key in ('name', 'phone')}
+        if not values['name'] or len(values['name']) > 200:
+            errors['name'] = 'Agent ismini kiriting (200 belgigacha)'
+        if not values['phone'] or len(values['phone']) > 50:
+            errors['phone'] = 'Telefon raqamini kiriting (50 belgigacha)'
+        if not errors:
+            agent = agent or Agent()
+            agent.name, agent.phone = values['name'], values['phone']
+            agent.save()
+            messages.success(request, f'"{agent.name}" saqlandi')
+            return redirect('admin_agent_list')
+    return render(request, 'admin_panel/agent_form.html', {'agent': agent, 'values': values, 'errors': errors})
+
+
+@admin_required
+def agent_add(request):
+    return agent_form(request)
+
+
+@admin_required
+def agent_edit(request, agent_id):
+    return agent_form(request, get_object_or_404(Agent, id=agent_id))
+
+
+@require_POST
+@admin_required
+def agent_delete(request, agent_id):
+    agent = get_object_or_404(Agent, id=agent_id)
+    if agent.customers.exists():
+        messages.error(request, f'"{agent.name}" ga mijozlar biriktirilgan. Avval ularni boshqa agentga o\'tkazing')
+    else:
+        agent.delete()
+        messages.success(request, f'"{agent.name}" o\'chirildi')
+    return redirect('admin_agent_list')

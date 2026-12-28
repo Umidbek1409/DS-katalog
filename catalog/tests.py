@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.contrib.auth.models import User
 from django.test import Client, TestCase, override_settings
 
-from .models import Category, Customer, Order, Product
+from .models import Agent, Category, Customer, Order, Product, SiteSettings
 
 
 # Test uchun collectstatic va sekin parol xeshlash shart emas
@@ -16,7 +16,8 @@ class PrivateCatalogTests(TestCase):
     def setUp(self):
         User.objects.create_superuser('boss', '', 'boss-pass-1')
         user = User.objects.create_user('ali', password='ali-pass-1')
-        self.customer = Customer.objects.create(user=user, name='Ali', phone='+998')
+        self.agent = Agent.objects.create(name='Botir', phone='+998 90 111-22-33')
+        self.customer = Customer.objects.create(user=user, name='Ali', phone='+998', agent=self.agent)
         self.product = Product.objects.create(
             category=Category.objects.create(name='C'), name='Olma', price=Decimal('1500'), image='products/x.jpg',
         )
@@ -52,7 +53,7 @@ class PrivateCatalogTests(TestCase):
 
     def test_customer_sees_catalog_but_not_admin(self):
         self.assertContains(self.client.get('/'), 'Olma')
-        for url in ('', 'customers/', 'orders/', 'settings/', 'products/'):
+        for url in ('', 'customers/', 'agents/', 'orders/', 'settings/', 'products/'):
             self.assertRedirects(self.client.get('/admin-panel/' + url), '/admin-panel/login/')
 
     def test_order_is_saved_with_server_price(self):
@@ -85,7 +86,7 @@ class PrivateCatalogTests(TestCase):
         self.assertTrue(Client().login(username='ali', password='ali-pass-1'))
 
     def test_admin_creates_and_edits_customer(self):
-        data = {'name': 'Vali', 'phone': '2', 'username': 'vali', 'password': 'vali-pass-1'}
+        data = {'name': 'Vali', 'phone': '2', 'username': 'vali', 'password': 'vali-pass-1', 'agent': self.agent.id}
         self.assertContains(self.admin.post('/admin-panel/customers/add/', data, follow=True), 'vali-pass-1')
         c = Client()
         self.assertTrue(c.login(username='vali', password='vali-pass-1'))
@@ -95,7 +96,7 @@ class PrivateCatalogTests(TestCase):
         self.assertEqual(c.get('/').status_code, 200)
         self.admin.post(url, {**data, 'password': 'new-pass-22'})
         self.assertEqual(c.get('/').status_code, 302)
-        for bad in ({'username': 'ALI'}, {'username': 'a b'}, {'password': 'short'}, {'name': ''}):
+        for bad in ({'username': 'ALI'}, {'username': 'a b'}, {'password': 'short'}, {'name': ''}, {'agent': ''}, {'agent': '999'}):
             before = User.objects.count()
             self.assertContains(self.admin.post('/admin-panel/customers/add/', {**data, 'username': 'new', **bad}), 'error-text')
             self.assertEqual(User.objects.count(), before)
@@ -107,9 +108,9 @@ class PrivateCatalogTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.status, 'done')
         self.assertNotContains(self.admin.get('/admin-panel/orders/?status=new'), 'Olma')
-        for url in ('', 'customers/', 'customers/add/', 'orders/', 'settings/', 'products/', 'categories/', 'jadval/'):
+        for url in ('', 'customers/', 'customers/add/', 'orders/', 'agents/', 'agents/add/', 'settings/', 'products/', 'categories/', 'jadval/'):
             self.assertEqual(self.admin.get('/admin-panel/' + url).status_code, 200, url)
-        r = self.admin.post('/admin-panel/settings/', {'site_name': 'A', 'contact_info': 'B'})
+        r = self.admin.post('/admin-panel/settings/', {'site_name': 'A', 'contact_info': 'B', 'admin_name': 'Boss', 'admin_phone': '7'})
         self.assertEqual(r.status_code, 302)
 
     def test_product_admin_actions(self):
@@ -126,3 +127,44 @@ class PrivateCatalogTests(TestCase):
         self.assertEqual(Client().get('/media/products/x.jpg').status_code, 302)
         # Mijoz kira oladi, lekin bunday fayl yo'q
         self.assertEqual(self.client.get('/media/products/no-such-file.jpg').status_code, 404)
+
+    def test_customer_sees_own_agent_and_admin_only(self):
+        Agent.objects.create(name='Boshqa agent', phone='555')
+        site = SiteSettings.get_settings()
+        site.admin_name, site.admin_phone = 'Karim', '+998 71 000'
+        site.save()
+        page = self.client.get('/')
+        for text in ('Botir', 'tel:+998901112233', 'Karim', 'tel:+99871000'):
+            self.assertContains(page, text)
+        self.assertNotContains(page, 'Boshqa agent')
+        self.assertNotContains(Client().get('/login/'), 'Karim')
+
+    def test_agent_crud(self):
+        self.admin.post('/admin-panel/agents/add/', {'name': 'Dilshod', 'phone': '9'})
+        agent = Agent.objects.get(name='Dilshod')
+        self.assertContains(self.admin.post('/admin-panel/agents/add/', {'name': 'X', 'phone': ''}), 'error-text')
+        self.admin.post(f'/admin-panel/agents/{agent.id}/edit/', {'name': 'Dilshod', 'phone': '10'})
+        agent.refresh_from_db()
+        self.assertEqual(agent.phone, '10')
+        self.admin.post(f'/admin-panel/agents/{agent.id}/delete/')
+        self.admin.post(f'/admin-panel/agents/{self.agent.id}/delete/')  # mijozi bor, o'chmaydi
+        self.assertEqual(list(Agent.objects.all()), [self.agent])
+
+    def test_order_keeps_its_agent(self):
+        self.order()
+        other = Agent.objects.create(name='Yangi agent', phone='5')
+        self.customer.agent = other
+        self.customer.save()
+        self.order()
+        self.assertEqual(list(Order.objects.order_by('id').values_list('agent_name', flat=True)), ['Botir', 'Yangi agent'])
+        self.assertEqual(self.admin.get(f'/admin-panel/orders/?agent={other.id}').context['page'].paginator.count, 1)
+        self.assertEqual(len(self.admin.get(f'/admin-panel/customers/?agent={self.agent.id}').context['customers']), 0)
+        self.admin.post(f'/admin-panel/agents/{self.agent.id}/delete/')
+        order = Order.objects.order_by('id').first()
+        self.assertEqual((order.agent, order.agent_name), (None, 'Botir'))
+
+    def test_customer_without_agent_still_works(self):
+        Customer.objects.update(agent=None)
+        self.assertEqual(self.client.get('/').status_code, 200)
+        self.assertEqual(self.order().status_code, 200)
+        self.assertContains(self.admin.get('/admin-panel/customers/?agent=none'), 'Biriktirilmagan')

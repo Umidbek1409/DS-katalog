@@ -1,0 +1,45 @@
+{% extends 'admin_panel/base.html' %}
+{% block title %}Agentlar - Admin Panel{% endblock %}
+{% block topbar_title %}Agentlar{% endblock %}
+
+{% block content %}
+<div class="action-row">
+  <h2>Sotuv agentlari</h2>
+  <a href="{% url 'admin_agent_add' %}" class="btn btn-primary">+ Agent qo'shish</a>
+</div>
+
+<div class="table-container table-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Ismi</th>
+        <th>Telefon</th>
+        <th>Mijozlar</th>
+        <th>Buyurtmalar</th>
+        <th style="min-width:180px;">Amallar</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for agent in agents %}
+      <tr>
+        <td>{{ agent.name }}</td>
+        <td>{{ agent.phone }}</td>
+        <td><a href="{% url 'admin_customer_list' %}?agent={{ agent.id }}">{{ agent.customer_count }} ta</a></td>
+        <td><a href="{% url 'admin_order_list' %}?agent={{ agent.id }}">{{ agent.order_count }} ta</a>{% if agent.new_order_count %} ({{ agent.new_order_count }} yangi){% endif %}</td>
+        <td>
+          <a href="{% url 'admin_agent_edit' agent.id %}" class="btn btn-primary btn-sm">Tahrirlash</a>
+          <form method="post" action="{% url 'admin_agent_delete' agent.id %}" style="display:inline;" onsubmit="return confirm('Agent o\'chirilsinmi?')">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger btn-sm">O'chirish</button>
+          </form>
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="5" style="text-align:center;padding:40px;color:#999;">Hozircha agentlar yo'q</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

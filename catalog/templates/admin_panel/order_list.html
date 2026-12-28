@@ -7,6 +7,13 @@
 <div class="action-row">
   <h2>Buyurtmalar</h2>
   <form method="get" class="filter-bar" style="margin:0;">
+    <select name="agent" onchange="this.form.submit()" aria-label="Agent">
+      <option value="">Barcha agentlar</option>
+      {% for agent in agents %}
+      <option value="{{ agent.id }}" {% if agent.id|stringformat:"d" == selected_agent %}selected{% endif %}>{{ agent.name }}</option>
+      {% endfor %}
+      <option value="none" {% if selected_agent == 'none' %}selected{% endif %}>Agentsiz</option>
+    </select>
     <select name="status" onchange="this.form.submit()" aria-label="Holati">
       <option value="">Barchasi</option>
       {% for value, label in statuses %}
@@ -23,7 +30,8 @@
         <th>№</th>
         <th style="min-width:110px;">Sana</th>
         <th style="min-width:180px;">Mijoz</th>
-        <th style="min-width:240px;">Mahsulotlar</th>
+        <th style="min-width:120px;">Agent</th>
+        <th style="min-width:180px;">Mahsulotlar</th>
         <th style="min-width:120px;">Summa</th>
         <th style="min-width:140px;">Holati</th>
       </tr>
@@ -39,6 +47,7 @@
           <small style="color:#888;">Akkaunt: {% if order.customer %}{{ order.customer.name }} ({{ order.customer.user.username }}){% else %}admin{% endif %}</small>
           {% if order.comment %}<br><em>{{ order.comment|linebreaksbr }}</em>{% endif %}
         </td>
+        <td>{{ order.agent_name|default:"-" }}</td>
         <td>
           {% for item in order.items.all %}
           <div>{{ item.name }}: {{ item.qty }} × {{ item.price|money }} = {{ item.subtotal|money }}</div>
@@ -58,7 +67,7 @@
       </tr>
       {% empty %}
       <tr>
-        <td colspan="6" style="text-align:center;padding:40px;color:#999;">Buyurtmalar yo'q</td>
+        <td colspan="7" style="text-align:center;padding:40px;color:#999;">Buyurtmalar yo'q</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -67,9 +76,9 @@
 
 {% if page.paginator.num_pages > 1 %}
 <div style="display:flex;gap:12px;align-items:center;margin-top:16px;">
-  {% if page.has_previous %}<a class="btn btn-primary btn-sm" href="?status={{ selected_status }}&page={{ page.previous_page_number }}">Oldingi</a>{% endif %}
+  {% if page.has_previous %}<a class="btn btn-primary btn-sm" href="?status={{ selected_status }}&agent={{ selected_agent }}&page={{ page.previous_page_number }}">Oldingi</a>{% endif %}
   <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
-  {% if page.has_next %}<a class="btn btn-primary btn-sm" href="?status={{ selected_status }}&page={{ page.next_page_number }}">Keyingi</a>{% endif %}
+  {% if page.has_next %}<a class="btn btn-primary btn-sm" href="?status={{ selected_status }}&agent={{ selected_agent }}&page={{ page.next_page_number }}">Keyingi</a>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

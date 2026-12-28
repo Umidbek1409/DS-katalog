@@ -9,6 +9,8 @@ from django.utils.text import slugify
 class SiteSettings(models.Model):
     site_name = models.CharField(max_length=200, default='Katalog.uz')
     contact_info = models.CharField(max_length=300, default="Bog'lanish: info@katalog.uz")
+    admin_name = models.CharField(max_length=200, blank=True, default='')
+    admin_phone = models.CharField(max_length=50, blank=True, default='')
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -129,11 +131,26 @@ class DailySchedule(models.Model):
         return regions
 
 
+class Agent(models.Model):
+    """Mijozlar va ularning buyurtmalariga mas'ul sotuv agenti."""
+    name = models.CharField(max_length=200)
+    phone = models.CharField(max_length=50)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
 class Customer(models.Model):
     """Admin ochgan mijoz akkaunti. Bloklash user.is_active orqali."""
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='customer')
     name = models.CharField(max_length=200)
     phone = models.CharField(max_length=50, blank=True)
+    # Formada majburiy; null faqat agentlar paydo bo'lishidan oldin ochilgan mijozlar uchun
+    agent = models.ForeignKey(Agent, on_delete=models.PROTECT, null=True, related_name='customers')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -151,6 +168,9 @@ class Order(models.Model):
     ]
 
     customer = models.ForeignKey(Customer, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
+    # Buyurtma paytidagi mas'ul agent. Agent o'chirilsa ham ismi saqlanib qoladi
+    agent = models.ForeignKey(Agent, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
+    agent_name = models.CharField(max_length=200, blank=True, default='')
     name = models.CharField(max_length=200)
     phone = models.CharField(max_length=50)
     comment = models.TextField(blank=True)
